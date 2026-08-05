@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">MansAlarm</string>
+    <string name="title_activity_main">MansAlarm</string>
+    <string name="package_name">com.mansalarm.app</string>
+    <string name="custom_url_scheme">com.mansalarm.app</string>
+</resources>

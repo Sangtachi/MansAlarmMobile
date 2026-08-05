@@ -1,172 +1,136 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { motion } from "motion/react";
 import { ArrowLeft } from "lucide-react";
-
-const QUOTES = [
-  "고통은 일시적이지만 포기는 영원하다",
-  "강한 자가 살아남는 것이 아니라 살아남는 자가 강한 것이다",
-  "네가 지금 포기하면 평생 후회할 것이다",
-  "약한 개는 짖고 강한 개는 물어뜯는다",
-  "오늘 흘린 땀은 내일의 왕관이 된다",
-  "한계는 네 머리속에만 존재한다",
-  "고통 없이는 얻는 것도 없다",
-  "남자는 행동으로 말한다",
-  "변명은 약자의 무기다",
-  "넘어지는 것은 부끄러운 일이 아니다 일어나지 않는 것이 부끄러운 일이다"
-];
+import { getTodayContent, resolvePlayback, type PlaybackSource, type TodayContent } from "@/lib/supabase";
+import { ADMOB_HEIGHT, hideAllBanners, showCommonBottomBanner } from "@/lib/admob";
+import { completeMissionNative, isMissionCompletedTodayNative } from "@/lib/nativeAlarm";
 
 export function Mission() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const fromAlarm = searchParams.get("from") === "alarm" || searchParams.get("from") === "app_launch";
+
+  const [content, setContent] = useState<TodayContent | null>(null);
   const [quote, setQuote] = useState("");
+  const [playback, setPlayback] = useState<PlaybackSource | null>(null);
   const [input, setInput] = useState("");
   const [shake, setShake] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [isCompletedToday, setIsCompletedToday] = useState(false);
 
   useEffect(() => {
-    const randomQuote = QUOTES[Math.floor(Math.random() * QUOTES.length)];
-    setQuote(randomQuote);
+    (async () => {
+      const completed = await isMissionCompletedTodayNative();
+      setIsCompletedToday(completed);
+      const today = await getTodayContent();
+      if (today?.phrase) {
+        setContent(today);
+        setQuote(today.phrase);
+        setPlayback(resolvePlayback(today));
+      }
+      setLoading(false);
+    })();
+    void showCommonBottomBanner();
+    return () => { void hideAllBanners(); };
   }, []);
 
+  const normalize = (str: string) => str.replace(/\s+/g, "");
+
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!quote) return;
     const value = e.target.value;
-    setInput(value);
+    const normValue = normalize(value);
+    const normQuote = normalize(quote);
 
-    // Check if completed
-    if (value === quote) {
-      // Save to localStorage
-      const today = new Date();
-      const dateStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-      
-      const stored = localStorage.getItem("mensalarm_completed");
-      const completedDays = stored ? JSON.parse(stored) : {};
-      completedDays[dateStr] = {
-        quote,
-        completed: true,
-      };
-      localStorage.setItem("mensalarm_completed", JSON.stringify(completedDays));
-      localStorage.setItem("mensalarm_today_quote", quote);
-
-      // Navigate to reward
-      setTimeout(() => {
-        navigate("/reward");
-      }, 500);
-    } else if (value.length > quote.length) {
-      // Wrong input - shake
+    if (normValue.length > 0 && !normQuote.startsWith(normValue)) {
       setShake(true);
       setTimeout(() => setShake(false), 500);
     }
+
+    setInput(value);
+
+    if (normValue === normQuote) {
+      void completeMissionNative();
+      setIsCompletedToday(true);
+      // Pass the phrase to Reward page to ensure data consistency
+      setTimeout(() => navigate("/reward"), 500);
+    }
   };
 
-  const progress = quote ? (input.length / quote.length) * 100 : 0;
-  const isCorrectSoFar = quote.startsWith(input);
+  const normInput = normalize(input);
+  const normQuote = normalize(quote);
+  const progress = normQuote ? (normInput.length / normQuote.length) * 100 : 0;
 
   return (
     <div className="min-h-screen bg-black text-white flex flex-col relative overflow-hidden">
-      {/* Back button */}
-      <motion.button
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        onClick={() => navigate("/")}
-        className="absolute top-6 left-6 z-10 text-zinc-600 hover:text-white transition-colors"
-      >
-        <ArrowLeft className="w-6 h-6" />
-      </motion.button>
+      {playback?.type === "video" && (
+        <video className="absolute inset-0 h-full w-full object-cover opacity-40" src={playback.url} autoPlay muted loop playsInline />
+      )}
+      <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black" />
 
-      {/* Progress bar */}
-      <motion.div 
-        className="absolute top-0 left-0 h-1 bg-white"
-        initial={{ width: 0 }}
-        animate={{ width: `${progress}%` }}
-        transition={{ duration: 0.2 }}
-      />
+      {(isCompletedToday || !fromAlarm) && (
+        <motion.button onClick={() => navigate("/")} className="absolute top-6 left-6 z-50 text-white/40"><ArrowLeft className="w-6 h-6" /></motion.button>
+      )}
 
-      {/* Main content */}
-      <div className="flex-1 flex flex-col items-center justify-center px-6">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ 
-            opacity: 1, 
-            scale: shake ? [1, 1.02, 0.98, 1.02, 0.98, 1] : 1,
-            x: shake ? [-10, 10, -10, 10, 0] : 0
-          }}
-          transition={{ duration: shake ? 0.5 : 0.5 }}
-          className="w-full max-w-2xl"
-        >
-          <p className="text-xs text-zinc-600 mb-4 text-center tracking-widest">
-            TODAY'S MISSION
-          </p>
-          
-          {/* Quote display */}
-          <h1 
-            className="text-4xl sm:text-5xl md:text-6xl text-center leading-tight mb-12"
-            style={{ fontFamily: "'Black Han Sans', sans-serif" }}
-          >
-            {quote.split("").map((char, i) => (
-              <motion.span
-                key={i}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: i * 0.03 }}
-                className={i < input.length 
-                  ? (isCorrectSoFar ? "text-white" : "text-red-500")
-                  : "text-zinc-800"
-                }
-              >
-                {char}
-              </motion.span>
-            ))}
-          </h1>
+      <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-6">
+        {loading ? (
+          <p className="text-zinc-600 tracking-widest animate-pulse">LOADING...</p>
+        ) : (
+          <div className="w-full max-w-2xl flex flex-col items-center">
+            {/* 정답 문구 표시 영역 */}
+            <div className="flex flex-wrap justify-center gap-x-2 gap-y-4 mb-20">
+              {quote.split("").map((char, i) => {
+                const charNormUntilNow = normalize(quote.slice(0, i + 1));
+                const isSpace = char === " ";
+                const isReached = normInput.length >= charNormUntilNow.length && !isSpace;
+                const isCorrect = isReached && normQuote.startsWith(normInput.slice(0, charNormUntilNow.length));
 
-          {/* Input section */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.5 }}
-          >
-            <p className="text-xs text-zinc-600 mb-3 text-center tracking-widest">
-              TYPE TO PROVE YOURSELF
-            </p>
-            <input
-              type="text"
-              value={input}
-              onChange={handleInputChange}
-              autoFocus
-              className={`
-                w-full bg-transparent border-b-2 
-                ${!isCorrectSoFar && input.length > 0 ? 'border-red-500' : 'border-white'}
-                text-white text-xl sm:text-2xl text-center py-4 px-2
-                focus:outline-none focus:border-white
-                transition-colors
-              `}
-              style={{ fontFamily: "'Bebas Neue', sans-serif" }}
-              placeholder="여기에 타이핑하세요..."
-            />
-            
-            {/* Character count */}
-            <div className="mt-4 text-center">
-              <span className={`
-                text-sm
-                ${isCorrectSoFar ? 'text-white' : 'text-red-500'}
-              `}>
-                {input.length}
-              </span>
-              <span className="text-zinc-700 text-sm"> / {quote.length}</span>
+                return (
+                  <motion.span
+                    key={i}
+                    initial={false}
+                    animate={{
+                      // 쳐야 할 글자를 하얀색(opacity 0.6)으로 잘 보이게 설정
+                      color: isSpace ? "transparent" : isCorrect ? "#FFD700" : (isReached ? "#EF4444" : "rgba(255,255,255,0.6)"),
+                      scale: isCorrect ? [1, 1.2, 1] : 1,
+                      textShadow: isCorrect ? "0 0 15px rgba(255,215,0,0.5)" : "none"
+                    }}
+                    className="text-4xl sm:text-5xl font-bold"
+                    style={{ fontFamily: "'Black Han Sans', sans-serif" }}
+                  >
+                    {isSpace ? "\u00A0" : char}
+                  </motion.span>
+                );
+              })}
             </div>
-          </motion.div>
-        </motion.div>
-      </div>
 
-      {/* Bottom hint */}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 1 }}
-        className="p-6 text-center"
-      >
-        <p className="text-xs text-zinc-700">
-          명언을 정확히 타이핑하면 오늘의 앤썸이 재생됩니다
-        </p>
-      </motion.div>
+            {/* 입력창 */}
+            <motion.div
+              animate={shake ? { x: [-10, 10, -10, 10, 0] } : {}}
+              className="w-full max-w-xs"
+            >
+              <input
+                type="text"
+                value={input}
+                onChange={handleInputChange}
+                autoFocus
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck="false"
+                className="w-full bg-transparent border-b-2 border-white/20 text-white text-3xl text-center py-4 focus:outline-none focus:border-yellow-500 transition-colors"
+                style={{ fontFamily: "'Bebas Neue', sans-serif" }}
+                placeholder="TYPE TO PROVE"
+              />
+              <div className="mt-4 flex justify-between items-center px-2 opacity-30 text-[10px] tracking-widest font-bold">
+                <span>{normInput.length} CHARS</span>
+                <span>{normQuote.length} TOTAL</span>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </div>
+      <div className="absolute top-0 left-0 w-full h-1 bg-yellow-500/20"><motion.div className="h-full bg-yellow-500 shadow-[0_0_10px_#FFD700]" style={{ width: `${progress}%` }} /></div>
     </div>
   );
 }
