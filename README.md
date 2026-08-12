@@ -13,10 +13,11 @@
 ## 🔑 핵심 기능 및 로직 (AI 개발 가이드)
 
 ### 1. 하드코어 알람 시스템 (Native Logic)
-- **무한 재생**: 알람이 울리면 `AlarmAudioPlayer`가 네이티브 레벨에서 소리를 반복 재생합니다.
-- **강제 진입**: 사용자가 앱을 켜거나 알람이 울리면 `AlarmRingingActivity`가 즉시 미션 화면(`/mission`)으로 강제 이동시킵니다.
-- **성공 시 중단**: 웹 미션 페이지에서 타이핑을 정확히 완료하고 `completeMissionNative()`를 호출해야만 소리가 멈춥니다.
-- **뒤로가기 차단**: 미션 미완료 시 좌상단 뒤로가기 버튼이 숨겨지며, 미션을 완료하기 전까지는 탈출할 수 없습니다.
+- **전용 사운드**: `res/raw/mans_alarm.mp3`를 `USAGE_ALARM`으로 루프 재생 (실패 시 시스템 알람음 폴백).
+- **배터리 최적화 예외**: 알람 ON 시 미허용이면 설정 유도 팝업 (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`).
+- **정확 알람 권한**: Android 12+ exact alarm 미허용 시 설정 딥링크 안내.
+- **강제 진입**: 알람이 울리면 `AlarmRingingActivity`가 미션 화면(`/mission`)으로 이동.
+- **성공 시 중단**: 미션 완료 시 `completeMissionNative()`로 소리 정지.
 
 ### 2. 미션 시스템 (Web Logic)
 - **타이핑 미션**: 서버에서 받아온 명언(`phrase`)을 한 글자씩 입력합니다.

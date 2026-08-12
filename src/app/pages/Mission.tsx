@@ -5,6 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { getTodayContent, resolvePlayback, type PlaybackSource, type TodayContent } from "@/lib/supabase";
 import { ADMOB_HEIGHT, hideAllBanners, showCommonBottomBanner } from "@/lib/admob";
 import { completeMissionNative, isMissionCompletedTodayNative } from "@/lib/nativeAlarm";
+import { recordMissionSuccess } from "@/lib/missionCompletions";
 
 export function Mission() {
   const navigate = useNavigate();
@@ -51,10 +52,12 @@ export function Mission() {
     setInput(value);
 
     if (normValue === normQuote) {
-      void completeMissionNative();
-      setIsCompletedToday(true);
-      // Pass the phrase to Reward page to ensure data consistency
-      setTimeout(() => navigate("/reward"), 500);
+      void (async () => {
+        await completeMissionNative();
+        await recordMissionSuccess(quote);
+        setIsCompletedToday(true);
+        setTimeout(() => navigate("/reward"), 500);
+      })();
     }
   };
 

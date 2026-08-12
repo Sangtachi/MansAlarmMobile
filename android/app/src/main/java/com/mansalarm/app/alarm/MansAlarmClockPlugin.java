@@ -183,4 +183,64 @@ public class MansAlarmClockPlugin extends Plugin {
     result.put("completed", completed);
     call.resolve(result);
   }
+
+  @PluginMethod
+  public void isIgnoringBatteryOptimizations(PluginCall call) {
+    boolean ignoring = true;
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+      android.os.PowerManager pm =
+        (android.os.PowerManager) getContext().getSystemService(android.content.Context.POWER_SERVICE);
+      if (pm != null) {
+        ignoring = pm.isIgnoringBatteryOptimizations(getContext().getPackageName());
+      }
+    }
+    JSObject result = new JSObject();
+    result.put("ignoring", ignoring);
+    result.put("canRequest", Build.VERSION.SDK_INT >= Build.VERSION_CODES.M);
+    call.resolve(result);
+  }
+
+  @PluginMethod
+  public void requestIgnoreBatteryOptimizations(PluginCall call) {
+    try {
+      Intent intent;
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        android.os.PowerManager pm =
+          (android.os.PowerManager) getContext().getSystemService(android.content.Context.POWER_SERVICE);
+        boolean ignoring = pm != null && pm.isIgnoringBatteryOptimizations(getContext().getPackageName());
+        if (ignoring) {
+          JSObject result = new JSObject();
+          result.put("opened", false);
+          result.put("alreadyIgnoring", true);
+          call.resolve(result);
+          return;
+        }
+        intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+        intent.setData(Uri.parse("package:" + getContext().getPackageName()));
+      } else {
+        intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+        intent.setData(Uri.parse("package:" + getContext().getPackageName()));
+      }
+      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      getContext().startActivity(intent);
+      JSObject result = new JSObject();
+      result.put("opened", true);
+      result.put("alreadyIgnoring", false);
+      call.resolve(result);
+    } catch (Exception error) {
+      // 일부 OEM은 직접 REQUEST 인텐트를 막음 → 배터리 설정 목록으로 폴백
+      try {
+        Intent fallback = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+        fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(fallback);
+        JSObject result = new JSObject();
+        result.put("opened", true);
+        result.put("alreadyIgnoring", false);
+        result.put("fallback", true);
+        call.resolve(result);
+      } catch (Exception nested) {
+        call.reject("Unable to open battery optimization settings", nested);
+      }
+    }
+  }
 }

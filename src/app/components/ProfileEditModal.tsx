@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { X, User, Mail, Sparkles, LogOut, Check } from "lucide-react";
-import { type UserProfile, saveStoredProfile, logoutUser } from "@/lib/userAuth";
+import { type UserProfile, logoutUser, updateUserProfile } from "@/lib/userAuth";
 
 type ProfileEditModalProps = {
   isOpen: boolean;
@@ -28,6 +28,8 @@ export function ProfileEditModal({
   const [nickname, setNickname] = useState("");
   const [jobTag, setJobTag] = useState(JOB_TAG_OPTIONS[0]);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (profile) {
@@ -38,20 +40,26 @@ export function ProfileEditModal({
 
   if (!isOpen || !profile) return null;
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    const updated: UserProfile = {
-      ...profile,
-      nickname: nickname.trim() || profile.nickname,
-      jobTag,
-    };
-    saveStoredProfile(updated);
-    onUpdate(updated);
-    setSavedSuccess(true);
-    setTimeout(() => {
-      setSavedSuccess(false);
-      onClose();
-    }, 1000);
+    setBusy(true);
+    setErrorMsg("");
+    try {
+      const updated = await updateUserProfile({
+        nickname: nickname.trim() || profile.nickname,
+        jobTag,
+      });
+      onUpdate(updated);
+      setSavedSuccess(true);
+      setTimeout(() => {
+        setSavedSuccess(false);
+        onClose();
+      }, 1000);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "저장에 실패했습니다.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -109,12 +117,19 @@ export function ProfileEditModal({
             </select>
           </div>
 
+          {errorMsg && (
+            <div className="p-2.5 bg-red-950/60 border border-red-800/50 rounded-xl text-xs text-red-300 text-center">
+              {errorMsg}
+            </div>
+          )}
+
           <button
             type="submit"
-            className="w-full py-4 bg-white text-black font-bold text-sm rounded-xl hover:bg-zinc-200 transition-all flex items-center justify-center gap-2 mt-2"
+            disabled={busy}
+            className="w-full py-4 bg-white text-black font-bold text-sm rounded-xl hover:bg-zinc-200 disabled:opacity-50 transition-all flex items-center justify-center gap-2 mt-2"
           >
             <Sparkles className="w-4 h-4 text-black" />
-            수정 내용 저장
+            {busy ? "저장 중..." : "수정 내용 저장"}
           </button>
         </form>
 

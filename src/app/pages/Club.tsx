@@ -15,6 +15,7 @@ import {
   toggleLikedPost,
   type UserProfile,
 } from "@/lib/userAuth";
+import { loadCompletedDaysForCurrentUser } from "@/lib/missionCompletions";
 
 const TOPIC_TAGS = [
   "🏢 갓생 직장인",
@@ -43,11 +44,11 @@ export function Club() {
   const [isTodayCompleted, setIsTodayCompleted] = useState(false);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
 
-  const checkTodayAlarmCompleted = () => {
+  const checkTodayAlarmCompleted = async () => {
     try {
+      const map = await loadCompletedDaysForCurrentUser();
       const todayStr = new Date().toISOString().slice(0, 10);
-      const raw = localStorage.getItem(`mensalarm_completed_${todayStr}`) || localStorage.getItem('mensalarm_completed');
-      setIsTodayCompleted(Boolean(raw));
+      setIsTodayCompleted(Boolean(map[todayStr]?.completed));
     } catch {
       setIsTodayCompleted(false);
     }
@@ -59,7 +60,7 @@ export function Club() {
     setPosts(data);
     setLikedIds(getLikedPostIds());
     setUserProfile(getStoredProfile());
-    checkTodayAlarmCompleted();
+    await checkTodayAlarmCompleted();
     setLoading(false);
   };
 

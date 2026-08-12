@@ -47,12 +47,15 @@ npm run android
 
 1. 홈에서 알람 시각을 **지금 + 2분**으로 설정한다.
 2. 토글을 **ON**으로 켠다.
-3. Android 12+에서 “정확한 알람 권한” 안내가 뜨면 설정에서 허용한다.
-4. 알림(POST_NOTIFICATIONS) 권한 요청이 뜨면 허용한다.
-5. 앱을 홈으로 보내거나 화면을 잠근다.
-6. 설정 시각에 `AlarmRingingActivity`가 뜨고 알람음이 난다.
-7. **미션 시작**을 누르면 앱이 `/mission?from=alarm`로 이동한다.
-8. 오늘 공개 phrase를 타이핑해 reward까지 간다.
+3. Android 12+에서 “정확한 알람 권한” 팝업이 뜨면 **설정으로 이동** → 허용한다.
+4. “배터리 최적화 제외” 팝업이 뜨면 **설정으로 이동** → 맨즈알림을 제외한다.
+5. 알림(POST_NOTIFICATIONS) 권한 요청이 뜨면 허용한다.
+6. 앱을 홈으로 보내거나 화면을 잠근다.
+7. 설정 시각에 알람이 울리고 **내장 전용음(`mans_alarm.mp3`)** 이 반복 재생된다.
+8. 앱이 `/mission?from=alarm`로 진입한다.
+9. 오늘 공개 phrase를 타이핑해 reward까지 간다.
+
+전용음 교체: `android/app/src/main/res/raw/mans_alarm.mp3` 파일을 같은 이름으로 덮어쓴 뒤 재빌드.
 
 ## 시나리오 C — 재부팅 후 유지
 

@@ -18,14 +18,16 @@ import {
   applyAlarmToNative,
   getExactAlarmPermission,
   isNativeAlarmAvailable,
+  openExactAlarmSettings,
+  requestIgnoreBatteryOptimizations,
+  type AlarmReliabilityIssue,
 } from "@/lib/nativeAlarm";
 import { BOTTOM_CHROME_HEIGHT } from "@/app/components/BottomNav";
 import { Header } from "@/app/components/Header";
 import { SponsorAdSlot } from "@/app/components/SponsorAdSlot";
-
-interface CompletedDays {
-  [date: string]: { quote: string; completed: boolean };
-}
+import { AlarmReliabilityModal } from "@/app/components/AlarmReliabilityModal";
+import { loadCompletedDaysForCurrentUser, type CompletedDays } from "@/lib/missionCompletions";
+import { AlarmReliabilityModal } from "@/app/components/AlarmReliabilityModal";
 
 export function Home() {
   const navigate = useNavigate();
@@ -42,10 +44,13 @@ export function Home() {
   const [todayContent, setTodayContent] = useState<TodayContent | null>(null);
   const [contentLoading, setContentLoading] = useState(true);
   const [alarmPrefs, setAlarmPrefs] = useState<AlarmPrefs>(() => loadAlarmPrefs());
+  const [reliabilityIssue, setReliabilityIssue] = useState<AlarmReliabilityIssue | null>(null);
 
   useEffect(() => {
-    const stored = localStorage.getItem("mensalarm_completed");
-    if (stored) setCompletedDays(JSON.parse(stored));
+    void (async () => {
+      const map = await loadCompletedDaysForCurrentUser();
+      setCompletedDays(map);
+    })();
   }, []);
 
   useEffect(() => {
@@ -63,19 +68,48 @@ export function Home() {
     }
   }, [todayContent]);
 
+  const syncAlarmAndPrompt = async (next: AlarmPrefs) => {
+    const result = await applyAlarmToNative(next);
+    if (!next.enabled) {
+      setReliabilityIssue(null);
+      return;
+    }
+    // 정확 알람 → 배터리 예외 순으로 안내
+    if (result.issues.includes("exact_alarm")) {
+      setReliabilityIssue("exact_alarm");
+    } else if (result.issues.includes("battery_optimization")) {
+      setReliabilityIssue("battery_optimization");
+    } else {
+      setReliabilityIssue(null);
+    }
+  };
+
   const handleTimeChange = (value: string) => {
     const [h, m] = value.split(":").map(Number);
     const next = { ...alarmPrefs, hour: h, minute: m };
     saveAlarmPrefs(next);
     setAlarmPrefs(next);
-    void applyAlarmToNative(next);
+    void syncAlarmAndPrompt(next);
   };
 
   const handleToggle = () => {
     const next = { ...alarmPrefs, enabled: !alarmPrefs.enabled };
     saveAlarmPrefs(next);
     setAlarmPrefs(next);
-    void applyAlarmToNative(next);
+    void syncAlarmAndPrompt(next);
+  };
+
+  const handleReliabilityConfirm = async () => {
+    if (reliabilityIssue === "exact_alarm") {
+      await openExactAlarmSettings();
+    } else if (reliabilityIssue === "battery_optimization") {
+      await requestIgnoreBatteryOptimizations();
+    }
+    setReliabilityIssue(null);
+    // 설정 다녀온 뒤 다시 동기화 시도
+    if (alarmPrefs.enabled) {
+      void syncAlarmAndPrompt(alarmPrefs);
+    }
   };
 
   const getDaysInMonth = (date: Date) => {
@@ -118,11 +152,32 @@ export function Home() {
             </button>
           </div>
           <input type="time" value={formatAlarmTime(alarmPrefs)} onChange={(e) => handleTimeChange(e.target.value)} className="w-full bg-black border border-zinc-800 px-4 py-3 rounded-xl text-white" />
+          {isNativeAlarmAvailable() && alarmPrefs.enabled && (
+            <button
+              type="button"
+              onClick={async () => {
+                const exact = await getExactAlarmPermission();
+                if (!exact.granted) {
+                  setReliabilityIssue("exact_alarm");
+                  return;
+                }
+                setReliabilityIssue("battery_optimization");
+              }}
+              className="mt-3 w-full text-left text-[11px] text-zinc-500 hover:text-zinc-300 transition-colors"
+            >
+              알람이 안 울릴 때 · 배터리/권한 설정 확인 →
+            </button>
+          )}
         </div>
 
         <div className="px-6 py-4 flex items-center gap-3">
           <Flame className="w-6 h-6 text-white" />
-          <p className="text-xl font-bold">{totalCompleted}일 완료 기록</p>
+          <div className="flex-1">
+            <p className="text-xl font-bold">{totalCompleted}일 완료 기록</p>
+            <p className="text-[10px] text-zinc-500 mt-0.5">
+              게스트는 이 기기에만 저장 · 로그인 시 계정에 동기화
+            </p>
+          </div>
         </div>
 
         {/* Content Player */}
@@ -244,6 +299,14 @@ export function Home() {
         {/* 하단 메뉴 + 광고 바 높이만큼 여백 */}
         <div style={{ height: BOTTOM_CHROME_HEIGHT }} aria-hidden />
       </div>
+
+      {reliabilityIssue && (
+        <AlarmReliabilityModal
+          issue={reliabilityIssue}
+          onConfirm={() => { void handleReliabilityConfirm(); }}
+          onDismiss={() => setReliabilityIssue(null)}
+        />
+      )}
     </div>
   );
 }

@@ -52,8 +52,8 @@ export function AuthModal({ isOpen, onClose, onSuccess, initialMode = "login" }:
       }
       onSuccess(profile);
       onClose();
-    } catch {
-      setErrorMsg("인증에 실패했습니다. 다시 시도해 주세요.");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "인증에 실패했습니다. 다시 시도해 주세요.");
     } finally {
       setBusy(false);
     }
@@ -78,8 +78,8 @@ export function AuthModal({ isOpen, onClose, onSuccess, initialMode = "login" }:
           </h3>
           <p className="text-xs text-zinc-400 mt-1">
             {mode === "login"
-              ? "익명 커뮤니티 활동 및 갓생 챌린지 인증에 참여하세요"
-              : "간편한 회원가입으로 아침 알람 성취를 기록해 보세요"}
+              ? "미션 성공 기록을 다른 기기에서도 이어가려면 로그인하세요"
+              : "가입하면 미션 성공 기록이 계정에 저장됩니다 (게스트는 이 기기에만)"}
           </p>
         </div>
 

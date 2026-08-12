@@ -5,6 +5,7 @@ import { Home, Zap, ShoppingBag, MessageSquare, Youtube } from "lucide-react";
 import { getTodayContent, resolveRewardYouTubeUrl, extractYouTubeVideoId, type TodayContent } from "@/lib/supabase";
 import { ADMOB_HEIGHT, hideAllBanners, showCommonBottomBanner } from "@/lib/admob";
 import { completeMissionNative } from "@/lib/nativeAlarm";
+import { recordMissionSuccess } from "@/lib/missionCompletions";
 
 export function Reward() {
   const navigate = useNavigate();
@@ -16,7 +17,6 @@ export function Reward() {
 
   useEffect(() => {
     (async () => {
-      // Fetch fresh content directly from DB to prevent stale phrase issues
       const today = await getTodayContent();
       setContent(today);
       if (today?.phrase) {
@@ -28,9 +28,13 @@ export function Reward() {
       if (url) {
         setVideoId(extractYouTubeVideoId(url));
       }
+
+      await completeMissionNative();
+      if (today?.phrase) {
+        await recordMissionSuccess(today.phrase);
+      }
     })();
 
-    void completeMissionNative();
     void showCommonBottomBanner();
 
     const timer = setTimeout(() => setConfetti(false), 4000);
